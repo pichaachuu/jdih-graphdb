@@ -1,2 +1,64 @@
-# jdih-graphdb
-Membangun graph database peraturan (JDIH, Jaringan Dokumentasi dan Informasi Hukum)
+# JDIH Knowledge Graph — Ketenagakerjaan (ArangoDB)
+
+Graph database peraturan perundang-undangan Indonesia bidang ketenagakerjaan berbasis **ArangoDB** dan **FastAPI** untuk penelusuran status, riwayat perubahan, dasar hukum, serta analisis dampak peraturan.
+
+## Cara Menjalankan dari Nol
+
+### 1. Setup Environment & ArangoDB
+```bash
+cp .env.example .env
+# Edit .env dan isi ARANGO_ROOT_PASSWORD
+docker compose up -d
+```
+Buka ArangoDB Web UI di `http://localhost:8529` (login: `root`, password sesuai `.env`).
+
+### 2. Setup Python & Ingest Data
+*(TODO — diisi di Sub-task 2)*
+
+### 3. Menjalankan FastAPI & Test
+*(TODO — diisi di Sub-task 4)*
+
+---
+
+## Rancangan Graph
+
+![Rancangan Graph JDIH](docs/rancangan-graph.png)
+
+### Konvensi `_key`
+Setiap node memakai `_key` deterministik berformat `{jenis}-{nomor}-{tahun}` (huruf kecil, dipisah tanda hubung), contoh: `uu-13-2003`, `perppu-2-2022`, `pp-36-2021`, `uud-1945`. Tujuannya agar proses *import* bersifat idempoten (tidak terjadi duplikasi node/edge jika skrip dijalankan ulang).
+
+### Node (Vertex Collections)
+| Collection | Atribut | Keterangan |
+| :--- | :--- | :--- |
+| `peraturan` | `jenis`, `nomor`, `tahun`, `judul`, `tanggal_berlaku`, `tingkat_hierarki` (1=UUD, 2=UU/Perppu, 3=PP, 4=Perpres, 5=Permen), `url_sumber` | Status peraturan **tidak** disimpan sebagai kolom, melainkan dihitung dinamis via AQL. |
+| `instansi` | `nama` | Instansi penerbit peraturan (misal: Pemerintah Pusat, Kementerian Ketenagakerjaan). |
+| `topik` | `nama` | Klaster topik ketenagakerjaan (misal: ketenagakerjaan, upah, phk, tka). |
+
+### Edge (Edge Collections)
+| Edge | Arah | Atribut | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `mengubah` | Baru → Lama | `pasal`, `tanggal_berlaku` | Peraturan baru mengubah sebagian ketentuan peraturan lama. |
+| `mencabut` | Baru → Lama | `cakupan` (`seluruhnya`/`sebagian`), `tanggal_berlaku` | Peraturan baru mencabut keberlakuan peraturan lama. |
+| `menetapkan` | UU → Perppu | `tanggal_berlaku` | UU yang mengesahkan Perppu menjadi UU (contoh: `uu-6-2023` → `perppu-2-2022`). |
+| `dasar_hukum` | Bawah → Atas | `pasal_dirujuk` | Peraturan yang merujuk pada peraturan di atasnya (bagian "Mengingat"). |
+| `diterbitkan_oleh` | Peraturan → Instansi | - | Instansi penerbit peraturan. |
+| `membahas` | Peraturan → Topik | - | Topik utama yang diatur dalam peraturan. |
+
+### Alasan Rancangan Graph
+1. **Status tidak disimpan sebagai atribut node `peraturan`**: Status hukum (`berlaku`, `diubah`, `dicabut`) selalu berubah mengikuti peraturan baru. Dengan menghitung status secara dinamis dari edge `mencabut` dan `mengubah` yang masuk (`INBOUND`), data tidak pernah tidak sinkron dan tetap patuh pada prinsip *single source of truth*.
+2. **Arah `mengubah`, `mencabut`, dan `menetapkan` dibuat Baru → Lama**: Mengikuti struktur kalimat aktif (*Perppu 2/2022 mencabut UU 11/2020*). Secara teknis di AQL, ini memudahkan pengecekan status lewat traversal `INBOUND` dan membuat data peraturan lama tidak perlu diubah setiap kali ada peraturan baru.
+3. **Arah `dasar_hukum` dibuat Bawah → Atas**: Mengikuti hierarki ketergantungan peraturan (PP → UU → UUD 1945). Traversal `OUTBOUND` langsung menelusuri dasar hukum ke atas sampai UUD 1945, sedangkan `INBOUND` langsung dipakai untuk analisis dampak pencabutan ke peraturan turunan di bawahnya.
+4. **Atribut pada edge (`pasal`, `cakupan`, `tanggal_berlaku`, `pasal_dirujuk`)**: Disimpan di edge—bukan di node—karena informasi tersebut melekat pada *hubungan* antar dua peraturan, bukan sifat tunggal satu peraturan.
+
+---
+
+## Visualisasi Graph di ArangoDB
+*(TODO — tempel screenshot dari Web UI ArangoDB di Sub-task 2)*
+
+---
+
+## Daftar Query AQL
+*(TODO — diisi di Sub-task 3)*
+
+## Endpoint FastAPI
+*(TODO — diisi di Sub-task 4)*
