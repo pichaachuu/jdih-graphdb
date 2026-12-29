@@ -236,3 +236,18 @@ RETURN {
   edges: UNION(e_mengubah, e_mencabut, e_menetapkan, e_dasar, e_instansi, e_topik)
 }
 """
+
+# 10. Daftar semua topik beserta jumlah peraturannya
+QUERY_LIST_TOPIK = """
+FOR t IN topik
+  LET jumlah_peraturan = LENGTH(
+    FOR p IN 1..1 INBOUND t membahas
+      RETURN 1
+  )
+  SORT jumlah_peraturan DESC, t._key ASC
+  RETURN {
+    _key: t._key,
+    nama: t.nama,
+    jumlah_peraturan: jumlah_peraturan
+  }
+"""

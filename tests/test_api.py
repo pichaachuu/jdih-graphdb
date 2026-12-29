@@ -89,3 +89,20 @@ def test_graph_endpoint():
     res_only_reg = client.get("/graph?include_meta=false")
     assert res_only_reg.status_code == 200
     assert res_only_reg.json()["total_nodes"] == 21
+
+
+def test_list_topik():
+    res = client.get("/topik")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["total"] == 9
+    keys = [t["_key"] for t in body["topik"]]
+    assert "upah" in keys
+
+
+def test_ui_endpoint():
+    res = client.get("/ui/")
+    assert res.status_code == 200
+    assert "JDIH Knowledge Graph" in res.text
+
+

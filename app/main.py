@@ -1,5 +1,7 @@
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from app.db import get_db
 from app.queries import (
     QUERY_STATUS_PERATURAN,
@@ -11,6 +13,7 @@ from app.queries import (
     QUERY_PERATURAN_BY_TOPIK,
     QUERY_LIST_PERATURAN,
     QUERY_GRAPH_DATA,
+    QUERY_LIST_TOPIK,
 )
 
 app = FastAPI(
@@ -40,6 +43,7 @@ def root():
         "message": "JDIH Knowledge Graph API — Ketenagakerjaan",
         "docs": "/docs",
         "health": "/health",
+        "ui": "/ui",
     }
 
 
@@ -99,6 +103,13 @@ def get_paling_berpengaruh(limit: int = Query(default=5, ge=1, le=50)):
     return {"limit": limit, "peraturan": results}
 
 
+@app.get("/topik", tags=["Topik"])
+def list_topik():
+    db = get_db()
+    results = list(db.aql.execute(QUERY_LIST_TOPIK))
+    return {"total": len(results), "topik": results}
+
+
 @app.get("/topik/{topik}/peraturan", tags=["Topik"])
 def get_peraturan_by_topik(topik: str):
     db = get_db()
@@ -139,3 +150,13 @@ def get_graph_data(
         "nodes": result["nodes"],
         "edges": result["edges"],
     }
+
+
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+app.mount(
+    "/ui",
+    StaticFiles(directory=str(FRONTEND_DIST), html=True, check_dir=False),
+    name="ui",
+)
+
+

@@ -33,7 +33,33 @@ python scripts/seed.py
 > **Idempotency:** Skrip `scripts/seed.py` menggunakan `_key` deterministik dengan `overwrite_mode="replace"`. Menjalankan `python scripts/seed.py` berulang kali tidak akan menimbulkan duplikasi node maupun edge.
 
 ### 3. Menjalankan FastAPI & Test
-*(TODO — diisi di Sub-task 4)*
+Jalankan server FastAPI (gunakan `--host 0.0.0.0` agar bisa diakses lewat Tailscale):
+```powershell
+.venv\Scripts\uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+- Swagger UI (dokumentasi interaktif): `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
+
+Jalankan unit test API:
+```powershell
+.venv\Scripts\pytest -v
+```
+
+### 4. Menjalankan Frontend Vue 3 (Visualisasi Graph)
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+Buka `http://localhost:5173` di browser.
+
+Untuk *production build* agar langsung bisa dibuka lewat FastAPI di `http://localhost:8000/ui` (cukup 1 server):
+```powershell
+cd frontend
+npm run build
+```
+
+> Untuk panduan menghubungkan API ini ke AI Agent (LangGraph/LangChain) lewat Tailscale, lihat [docs/API_HANDOFF.md](docs/API_HANDOFF.md).
 
 ---
 
@@ -78,7 +104,30 @@ Dataset yang di-ingest dari `peraturan.bpk.go.id` mencakup **21 peraturan** (lin
 ---
 
 ## Daftar Query AQL
-*(TODO — diisi di Sub-task 3)*
+Seluruh query tersimpan di `app/queries.py`:
+1. `QUERY_STATUS_PERATURAN` — Hitung status dinamis (`berlaku`, `diubah`, `dicabut_sebagian`, `dicabut`).
+2. `QUERY_RIWAYAT_PERATURAN` — Kronologi aksi `mengubah`, `mencabut`, `menetapkan`.
+3. `QUERY_DASAR_HUKUM` — Traversal `OUTBOUND` 1..5 hop rantai dasar hukum hingga UUD 1945.
+4. `QUERY_ANALISIS_DAMPAK` — Traversal `INBOUND` 1..5 hop peraturan turunan terdampak.
+5. `QUERY_DETEKSI_KEJANGGALAN` — Deteksi peraturan aktif yang induknya sudah dicabut seluruhnya.
+6. `QUERY_PALING_BERPENGARUH` — Ranking peraturan berdasarkan jumlah rujukan langsung.
+7. `QUERY_PERATURAN_BY_TOPIK` — Daftar peraturan per topik lengkap dengan instansi & status dinamis.
+8. `QUERY_LIST_PERATURAN` — Pencarian peraturan berdasarkan kata kunci judul/`_key` dan jenis.
+9. `QUERY_GRAPH_DATA` — Ekstraksi `{nodes, edges}` lengkap untuk visualisasi graph di Vue.
+10. `QUERY_LIST_TOPIK` — Daftar semua topik beserta jumlah peraturannya.
 
 ## Endpoint FastAPI
-*(TODO — diisi di Sub-task 4)*
+| Method | Endpoint | Keterangan |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Cek koneksi ArangoDB & total peraturan |
+| `GET` | `/peraturan` | List & cari peraturan (`?q=...&jenis=...`) |
+| `GET` | `/peraturan/{key}/status` | Status dinamis peraturan |
+| `GET` | `/peraturan/{key}/riwayat` | Riwayat perubahan/pencabutan/penetapan |
+| `GET` | `/peraturan/{key}/dasar-hukum` | Rantai dasar hukum ke atas |
+| `GET` | `/peraturan/{key}/dampak` | Analisis dampak pencabutan ke bawah |
+| `GET` | `/topik` | Daftar semua topik |
+| `GET` | `/topik/{topik}/peraturan` | Peraturan berdasarkan topik |
+| `GET` | `/analisis/kejanggalan` | Deteksi kejanggalan dasar hukum |
+| `GET` | `/analisis/berpengaruh` | Peraturan paling berpengaruh (`?limit=5`) |
+| `GET` | `/graph` | Data `{nodes, edges}` (`?include_meta=true`) |
+| `GET` | `/ui` | Web Visualisasi Graph Vue (setelah `npm run build`) |
