@@ -7,13 +7,30 @@ Graph database peraturan perundang-undangan Indonesia bidang ketenagakerjaan ber
 ### 1. Setup Environment & ArangoDB
 ```bash
 cp .env.example .env
-# Edit .env dan isi ARANGO_ROOT_PASSWORD
+# Edit .env dan isi ARANGO_URL, ARANGO_DB, serta ARANGO_ROOT_PASSWORD
 docker compose up -d
 ```
 Buka ArangoDB Web UI di `http://localhost:8529` (login: `root`, password sesuai `.env`).
 
 ### 2. Setup Python & Ingest Data
-*(TODO — diisi di Sub-task 2)*
+Buat virtual environment dan install dependensi:
+```bash
+python -m venv .venv
+# Windows (PowerShell):
+.venv\Scripts\activate
+# Linux/macOS:
+# source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+Inisialisasi database, named graph (`jdih_graph`), index, validasi data, lalu lakukan *seeding*:
+```bash
+python scripts/setup_db.py
+python scripts/validate.py
+python scripts/seed.py
+```
+> **Idempotency:** Skrip `scripts/seed.py` menggunakan `_key` deterministik dengan `overwrite_mode="replace"`. Menjalankan `python scripts/seed.py` berulang kali tidak akan menimbulkan duplikasi node maupun edge.
 
 ### 3. Menjalankan FastAPI & Test
 *(TODO — diisi di Sub-task 4)*
@@ -53,7 +70,10 @@ Setiap node memakai `_key` deterministik berformat `{jenis}-{nomor}-{tahun}` (hu
 ---
 
 ## Visualisasi Graph di ArangoDB
-*(TODO — tempel screenshot dari Web UI ArangoDB di Sub-task 2)*
+
+Dataset yang di-ingest dari `peraturan.bpk.go.id` mencakup **21 peraturan** (lintas 5 tingkat hierarki: UUD 1945, UU/Perppu, PP, Perpres, dan Permenaker), **3 instansi**, **9 topik**, serta **123 relasi**.
+
+![Visualisasi Graph ArangoDB](docs/jdih_graph.jpg)
 
 ---
 

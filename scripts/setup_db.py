@@ -1,0 +1,95 @@
+import os
+from arango import ArangoClient
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ARANGO_URL = os.getenv("ARANGO_URL", "http://localhost:8529")
+ARANGO_DB = os.getenv("ARANGO_DB", "jdih_ketenagakerjaan")
+ARANGO_ROOT_PASSWORD = os.getenv("ARANGO_ROOT_PASSWORD")
+
+VERTEX_COLLECTIONS = ["peraturan", "instansi", "topik"]
+EDGE_COLLECTIONS = [
+    "mengubah",
+    "mencabut",
+    "menetapkan",
+    "dasar_hukum",
+    "diterbitkan_oleh",
+    "membahas",
+]
+
+GRAPH_NAME = "jdih_graph"
+EDGE_DEFINITIONS = [
+    {
+        "edge_collection": "mengubah",
+        "from_vertex_collections": ["peraturan"],
+        "to_vertex_collections": ["peraturan"],
+    },
+    {
+        "edge_collection": "mencabut",
+        "from_vertex_collections": ["peraturan"],
+        "to_vertex_collections": ["peraturan"],
+    },
+    {
+        "edge_collection": "menetapkan",
+        "from_vertex_collections": ["peraturan"],
+        "to_vertex_collections": ["peraturan"],
+    },
+    {
+        "edge_collection": "dasar_hukum",
+        "from_vertex_collections": ["peraturan"],
+        "to_vertex_collections": ["peraturan"],
+    },
+    {
+        "edge_collection": "diterbitkan_oleh",
+        "from_vertex_collections": ["peraturan"],
+        "to_vertex_collections": ["instansi"],
+    },
+    {
+        "edge_collection": "membahas",
+        "from_vertex_collections": ["peraturan"],
+        "to_vertex_collections": ["topik"],
+    },
+]
+
+
+def main():
+    if not ARANGO_ROOT_PASSWORD:
+        raise ValueError("ARANGO_ROOT_PASSWORD belum di-set di .env")
+
+    client = ArangoClient(hosts=ARANGO_URL)
+    sys_db = client.db("_system", username="root", password=ARANGO_ROOT_PASSWORD)
+
+    if not sys_db.has_database(ARANGO_DB):
+        sys_db.create_database(ARANGO_DB)
+        print(f"[+] Database '{ARANGO_DB}' dibuat.")
+    else:
+        print(f"[=] Database '{ARANGO_DB}' sudah ada.")
+
+    db = client.db(ARANGO_DB, username="root", password=ARANGO_ROOT_PASSWORD)
+
+    for col in VERTEX_COLLECTIONS:
+        if not db.has_collection(col):
+            db.create_collection(col, edge=False)
+            print(f"[+] Vertex collection '{col}' dibuat.")
+
+    for col in EDGE_COLLECTIONS:
+        if not db.has_collection(col):
+            db.create_collection(col, edge=True)
+            print(f"[+] Edge collection '{col}' dibuat.")
+
+    if not db.has_graph(GRAPH_NAME):
+        db.create_graph(GRAPH_NAME, edge_definitions=EDGE_DEFINITIONS)
+        print(f"[+] Named graph '{GRAPH_NAME}' dibuat.")
+    else:
+        print(f"[=] Named graph '{GRAPH_NAME}' sudah ada.")
+
+    peraturan_col = db.collection("peraturan")
+    peraturan_col.add_index({"type": "persistent", "fields": ["jenis", "tahun"]})
+    peraturan_col.add_index({"type": "persistent", "fields": ["tingkat_hierarki"]})
+    peraturan_col.add_index({"type": "persistent", "fields": ["judul"]})
+    print("[+] Index pada collection 'peraturan' siap.")
+
+
+if __name__ == "__main__":
+    main()
