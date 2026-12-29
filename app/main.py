@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from app.db import get_db
 from app.queries import (
     QUERY_STATUS_PERATURAN,
@@ -8,6 +9,8 @@ from app.queries import (
     QUERY_DETEKSI_KEJANGGALAN,
     QUERY_PALING_BERPENGARUH,
     QUERY_PERATURAN_BY_TOPIK,
+    QUERY_LIST_PERATURAN,
+    QUERY_GRAPH_DATA,
 )
 
 app = FastAPI(
@@ -16,6 +19,13 @@ app = FastAPI(
     version="1.0.0",
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 def _ensure_peraturan_exists(db, key: str):
     if not db.collection("peraturan").has(key):
@@ -99,3 +109,33 @@ def get_peraturan_by_topik(topik: str):
         )
     results = list(db.aql.execute(QUERY_PERATURAN_BY_TOPIK, bind_vars={"topik": topik}))
     return {"topik": topik, "total": len(results), "peraturan": results}
+
+@app.get("/peraturan", tags=["Peraturan"])
+def list_peraturan(
+    q: str = Query(default="", description="Kata kunci judul atau _key peraturan"),
+    jenis: str = Query(default="", description="Filter jenis: UUD, UU, Perppu, PP, Perpres, Permenaker"),
+):
+    db = get_db()
+    results = list(
+        db.aql.execute(QUERY_LIST_PERATURAN, bind_vars={"q": q, "jenis": jenis})
+    )
+    return {"total": len(results), "peraturan": results}
+
+
+@app.get("/graph", tags=["Graph"])
+def get_graph_data(
+    include_meta: bool = Query(
+        default=True,
+        description="False jika hanya ingin menampilkan node peraturan dan relasi antar-peraturan",
+    )
+):
+    db = get_db()
+    result = list(
+        db.aql.execute(QUERY_GRAPH_DATA, bind_vars={"include_meta": include_meta})
+    )[0]
+    return {
+        "total_nodes": len(result["nodes"]),
+        "total_edges": len(result["edges"]),
+        "nodes": result["nodes"],
+        "edges": result["edges"],
+    }

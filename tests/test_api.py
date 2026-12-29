@@ -73,3 +73,19 @@ def test_peraturan_by_topik_dan_404():
 
     res_404 = client.get("/topik/topik-tidak-ada/peraturan")
     assert res_404.status_code == 404
+
+def test_list_dan_search_peraturan():
+    res = client.get("/peraturan?q=upah")
+    assert res.status_code == 200
+    assert res.json()["total"] >= 3
+
+
+def test_graph_endpoint():
+    res_full = client.get("/graph?include_meta=true")
+    assert res_full.status_code == 200
+    assert res_full.json()["total_nodes"] == 33  # 21 peraturan + 3 instansi + 9 topik
+    assert res_full.json()["total_edges"] == 123
+
+    res_only_reg = client.get("/graph?include_meta=false")
+    assert res_only_reg.status_code == 200
+    assert res_only_reg.json()["total_nodes"] == 21

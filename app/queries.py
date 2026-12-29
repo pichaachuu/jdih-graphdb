@@ -173,3 +173,66 @@ FOR p IN 1..1 INBOUND topik_doc membahas
     status: status
   }
 """
+# 8. List & search peraturan (buat AI Agent cari _key dulu)
+QUERY_LIST_PERATURAN = """
+FOR p IN peraturan
+  FILTER @q == "" OR CONTAINS(LOWER(p.judul), LOWER(@q)) OR CONTAINS(LOWER(p._key), LOWER(@q))
+  FILTER @jenis == "" OR LOWER(p.jenis) == LOWER(@jenis)
+  LET dicabut = LENGTH(FOR v, e IN 1..1 INBOUND p mencabut FILTER e.cakupan == "seluruhnya" RETURN 1) > 0
+  LET diubah = LENGTH(FOR v IN 1..1 INBOUND p mengubah RETURN 1) > 0
+  LET status = dicabut ? "dicabut" : (diubah ? "diubah" : "berlaku")
+  SORT p.tingkat_hierarki ASC, p.tahun ASC
+  RETURN {
+    _key: p._key,
+    jenis: p.jenis,
+    nomor: p.nomor,
+    tahun: p.tahun,
+    judul: p.judul,
+    tanggal_berlaku: p.tanggal_berlaku,
+    tingkat_hierarki: p.tingkat_hierarki,
+    url_sumber: p.url_sumber,
+    status: status
+  }
+"""
+
+# 9. Full graph data {nodes, edges} buat visualisasi web (vis-network / Cytoscape / React Flow)
+QUERY_GRAPH_DATA = """
+LET peraturan_nodes = (
+  FOR p IN peraturan
+    LET dicabut = LENGTH(FOR v, e IN 1..1 INBOUND p mencabut FILTER e.cakupan == "seluruhnya" RETURN 1) > 0
+    LET diubah = LENGTH(FOR v IN 1..1 INBOUND p mengubah RETURN 1) > 0
+    LET status = dicabut ? "dicabut" : (diubah ? "diubah" : "berlaku")
+    RETURN {
+      id: p._id,
+      key: p._key,
+      label: p._key,
+      group: "peraturan",
+      judul: p.judul,
+      jenis: p.jenis,
+      tahun: p.tahun,
+      tingkat_hierarki: p.tingkat_hierarki,
+      url_sumber: p.url_sumber,
+      status: status
+    }
+)
+LET instansi_nodes = @include_meta ? (
+  FOR i IN instansi
+    RETURN { id: i._id, key: i._key, label: i.nama, group: "instansi" }
+) : []
+LET topik_nodes = @include_meta ? (
+  FOR t IN topik
+    RETURN { id: t._id, key: t._key, label: t.nama, group: "topik" }
+) : []
+
+LET e_mengubah = (FOR e IN mengubah RETURN { id: e._id, from: e._from, to: e._to, label: "mengubah", detail: e.pasal, tanggal_berlaku: e.tanggal_berlaku })
+LET e_mencabut = (FOR e IN mencabut RETURN { id: e._id, from: e._from, to: e._to, label: "mencabut", detail: e.cakupan, tanggal_berlaku: e.tanggal_berlaku })
+LET e_menetapkan = (FOR e IN menetapkan RETURN { id: e._id, from: e._from, to: e._to, label: "menetapkan", detail: "penetapan", tanggal_berlaku: e.tanggal_berlaku })
+LET e_dasar = (FOR e IN dasar_hukum RETURN { id: e._id, from: e._from, to: e._to, label: "dasar_hukum", detail: e.pasal_dirujuk })
+LET e_instansi = @include_meta ? (FOR e IN diterbitkan_oleh RETURN { id: e._id, from: e._from, to: e._to, label: "diterbitkan_oleh" }) : []
+LET e_topik = @include_meta ? (FOR e IN membahas RETURN { id: e._id, from: e._from, to: e._to, label: "membahas" }) : []
+
+RETURN {
+  nodes: UNION(peraturan_nodes, instansi_nodes, topik_nodes),
+  edges: UNION(e_mengubah, e_mencabut, e_menetapkan, e_dasar, e_instansi, e_topik)
+}
+"""
