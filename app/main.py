@@ -3,6 +3,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.db import get_db
+from app.routers.ingest import router as ingest_router
 from app.queries import (
     QUERY_STATUS_PERATURAN,
     QUERY_RIWAYAT_PERATURAN,
@@ -29,6 +30,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(ingest_router)
 
 def _ensure_peraturan_exists(db, key: str):
     if not db.collection("peraturan").has(key):

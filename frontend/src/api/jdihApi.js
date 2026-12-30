@@ -50,3 +50,52 @@ export function fetchTopik() {
 export function fetchPeraturanByTopik(topikKey) {
   return getJson(`/topik/${encodeURIComponent(topikKey)}/peraturan`)
 }
+
+export function fetchIngestStatus() {
+  return getJson('/ingest/status')
+}
+
+export function fetchDrafts(status = '') {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : ''
+  return getJson(`/ingest/drafts${qs}`)
+}
+
+export async function uploadPdfForIngest(file, urlSumber = '') {
+  const form = new FormData()
+  form.append('file', file)
+  if (urlSumber) form.append('url_sumber', urlSumber)
+  const res = await fetch(`${API_BASE}/ingest/upload`, {
+    method: 'POST',
+    body: form,
+  })
+  if (!res.ok) {
+    const errText = await res.text()
+    throw new Error(`HTTP ${res.status}: ${errText}`)
+  }
+  return res.json()
+}
+
+export async function commitDraft(draftId, payload) {
+  const res = await fetch(`${API_BASE}/ingest/drafts/${encodeURIComponent(draftId)}/commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    const errText = await res.text()
+    throw new Error(`HTTP ${res.status}: ${errText}`)
+  }
+  return res.json()
+}
+
+export async function deleteDraft(draftId) {
+  const res = await fetch(`${API_BASE}/ingest/drafts/${encodeURIComponent(draftId)}`, {
+    method: 'DELETE',
+  })
+  if (!res.ok) {
+    const errText = await res.text()
+    throw new Error(`HTTP ${res.status}: ${errText}`)
+  }
+  return res.json()
+}
+

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   fetchStatus,
   fetchRiwayat,
@@ -10,11 +10,14 @@ import {
 
 const props = defineProps({
   selectedNode: { type: Object, default: null },
+  selectedEdge: { type: Object, default: null },
+  allNodes: { type: Array, default: () => [] },
+  allEdges: { type: Array, default: () => [] },
   kejanggalan: { type: Array, default: () => [] },
   berpengaruh: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['focus-peraturan'])
+const emit = defineEmits(['focus-peraturan', 'focus-node', 'focus-edge'])
 
 const activeTab = ref('detail')
 const loadingDetail = ref(false)
@@ -25,6 +28,81 @@ const riwayatData = ref(null)
 const dasarHukumData = ref([])
 const dampakData = ref([])
 const topikPeraturan = ref([])
+
+const nodeMap = computed(() => {
+  const map = new Map()
+  for (const n of props.allNodes) {
+    map.set(n.id, n)
+  }
+  return map
+})
+
+const edgeFromNode = computed(() =>
+  props.selectedEdge ? nodeMap.value.get(props.selectedEdge.from) || null : null
+)
+const edgeToNode = computed(() =>
+  props.selectedEdge ? nodeMap.value.get(props.selectedEdge.to) || null : null
+)
+
+const incomingEdges = computed(() => {
+  if (!props.selectedNode) return []
+  return props.allEdges.filter((e) => e.to === props.selectedNode.id)
+})
+
+const outgoingEdges = computed(() => {
+  if (!props.selectedNode) return []
+  return props.allEdges.filter((e) => e.from === props.selectedNode.id)
+})
+
+function nodeDisplayName(nodeId) {
+  const n = nodeMap.value.get(nodeId)
+  if (!n) return nodeId
+  return n.group === 'peraturan' ? n.key : n.label
+}
+
+function edgeBadgeClass(label) {
+  const map = {
+    mengubah: 'badge-diubah',
+    mencabut: 'badge-dicabut',
+    menetapkan: 'badge-meta',
+    dasar_hukum: 'badge-edge-dasar',
+    diterbitkan_oleh: 'badge-edge-instansi',
+    membahas: 'badge-edge-topik',
+  }
+  return map[label] || 'badge-meta'
+}
+
+function edgeDetailLabel(label) {
+  const map = {
+    mengubah: 'Pasal / Ketentuan yang Diubah',
+    mencabut: 'Cakupan Pencabutan',
+    menetapkan: 'Jenis Aksi',
+    dasar_hukum: 'Pasal / Dasar yang Dirujuk',
+  }
+  return map[label] || 'Keterangan'
+}
+
+function describeEdge(edge) {
+  if (!edge) return ''
+  const fromName = nodeDisplayName(edge.from)
+  const toName = nodeDisplayName(edge.to)
+  switch (edge.label) {
+    case 'mengubah':
+      return `${fromName} mengubah sebagian ketentuan pada ${toName}.`
+    case 'mencabut':
+      return `${fromName} mencabut keberlakuan ${toName}${edge.detail ? ` (${edge.detail})` : ''}.`
+    case 'menetapkan':
+      return `${fromName} menetapkan ${toName} menjadi Undang-Undang.`
+    case 'dasar_hukum':
+      return `${fromName} merujuk ${toName} sebagai dasar hukum (bagian Mengingat).`
+    case 'diterbitkan_oleh':
+      return `${fromName} diterbitkan oleh instansi ${toName}.`
+    case 'membahas':
+      return `${fromName} membahas topik ${toName}.`
+    default:
+      return `${fromName} terhubung (${edge.label}) ke ${toName}.`
+  }
+}
 
 async function loadNodeDetail(node) {
   if (!node) return
@@ -75,6 +153,13 @@ watch(
   { immediate: true }
 )
 
+watch(
+  () => props.selectedEdge,
+  (edge) => {
+    if (edge) activeTab.value = 'detail'
+  }
+)
+
 function statusBadgeClass(status) {
   if (status === 'berlaku') return 'badge-berlaku'
   if (status === 'diubah') return 'badge-diubah'
@@ -90,7 +175,7 @@ function statusBadgeClass(status) {
         :class="{ active: activeTab === 'detail' }"
         @click="activeTab = 'detail'"
       >
-        Detail Node
+        {{ selectedEdge ? 'Detail Relasi' : 'Detail Node' }}
       </button>
       <button
         class="tab-btn"
@@ -104,11 +189,64 @@ function statusBadgeClass(status) {
     <div class="inspector-body">
       <!-- TAB DETAIL -->
       <template v-if="activeTab === 'detail'">
-        <div v-if="!selectedNode" class="empty-state">
-          <h3>Pilih Node di Graph</h3>
+        <!-- DETAIL EDGE / RELASI -->
+        <template v-if="selectedEdge">
+          <div class="card">
+            <div class="list-item-head">
+              <span class="node-key">Relasi / Edge</span>
+              <span class="badge" :class="edgeBadgeClass(selectedEdge.label)">
+                {{ selectedEdge.label }}
+              </span>
+            </div>
+            <div class="node-judul">{{ describeEdge(selectedEdge) }}</div>
+
+            <div class="meta-grid" v-if="selectedEdge.detail || selectedEdge.tanggal_berlaku">
+              <div class="meta-item" v-if="selectedEdge.detail">
+                <span>{{ edgeDetailLabel(selectedEdge.label) }}</span>
+                {{ selectedEdge.detail }}
+              </div>
+              <div class="meta-item" v-if="selectedEdge.tanggal_berlaku">
+                <span>Tanggal Berlaku</span>
+                {{ selectedEdge.tanggal_berlaku }}
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Arah Relasi</span></div>
+
+            <div
+              class="list-item clickable"
+              @click="emit('focus-node', selectedEdge.from)"
+            >
+              <div class="list-item-head">
+                <span class="muted">Dari (Sumber)</span>
+                <span class="node-key">{{ nodeDisplayName(selectedEdge.from) }}</span>
+              </div>
+              <div>{{ edgeFromNode?.judul || edgeFromNode?.label || selectedEdge.from }}</div>
+            </div>
+
+            <div class="edge-arrow-divider">↓ {{ selectedEdge.label }}</div>
+
+            <div
+              class="list-item clickable"
+              @click="emit('focus-node', selectedEdge.to)"
+            >
+              <div class="list-item-head">
+                <span class="muted">Ke (Target)</span>
+                <span class="node-key">{{ nodeDisplayName(selectedEdge.to) }}</span>
+              </div>
+              <div>{{ edgeToNode?.judul || edgeToNode?.label || selectedEdge.to }}</div>
+            </div>
+          </div>
+        </template>
+
+        <div v-else-if="!selectedNode" class="empty-state">
+          <h3>Pilih Node atau Garis Relasi</h3>
           <p>
-            Klik salah satu node peraturan, topik, atau instansi untuk melihat
-            status dinamis, riwayat perubahan, dasar hukum, serta analisis dampak.
+            Klik salah satu <strong>node</strong> (peraturan, topik, instansi) untuk melihat
+            detail &amp; analisis, atau klik langsung <strong>garis (edge)</strong> untuk
+            melihat penjelasan relasi, pasal, dan tanggal berlakunya.
           </p>
         </div>
 
@@ -153,7 +291,58 @@ function statusBadgeClass(status) {
 
           <div class="card">
             <div class="card-title">
-              <span>Riwayat Perubahan & Pencabutan</span>
+              <span>Relasi Langsung (Edges)</span>
+              <span>{{ incomingEdges.length + outgoingEdges.length }}</span>
+            </div>
+
+            <template v-if="incomingEdges.length">
+              <div class="edge-group-label">Relasi Masuk (←) • {{ incomingEdges.length }}</div>
+              <div
+                v-for="edge in incomingEdges"
+                :key="edge.id"
+                class="list-item clickable"
+                @click="emit('focus-edge', edge)"
+              >
+                <div class="list-item-head">
+                  <span class="node-key">{{ nodeDisplayName(edge.from) }}</span>
+                  <span class="badge" :class="edgeBadgeClass(edge.label)">{{ edge.label }}</span>
+                </div>
+                <div class="muted">
+                  {{ describeEdge(edge) }}
+                </div>
+                <div v-if="edge.detail" class="muted" style="margin-top: 2px">
+                  {{ edge.detail }}
+                </div>
+              </div>
+            </template>
+
+            <template v-if="outgoingEdges.length">
+              <div class="edge-group-label" style="margin-top: 10px">
+                Relasi Keluar (→) • {{ outgoingEdges.length }}
+              </div>
+              <div
+                v-for="edge in outgoingEdges"
+                :key="edge.id"
+                class="list-item clickable"
+                @click="emit('focus-edge', edge)"
+              >
+                <div class="list-item-head">
+                  <span class="badge" :class="edgeBadgeClass(edge.label)">{{ edge.label }}</span>
+                  <span class="node-key">{{ nodeDisplayName(edge.to) }}</span>
+                </div>
+                <div class="muted">
+                  {{ describeEdge(edge) }}
+                </div>
+                <div v-if="edge.detail" class="muted" style="margin-top: 2px">
+                  {{ edge.detail }}
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Riwayat Perubahan &amp; Pencabutan</span>
               <span>{{ riwayatData?.riwayat?.length || 0 }}</span>
             </div>
             <div v-if="!riwayatData?.riwayat?.length" class="muted">
@@ -232,7 +421,7 @@ function statusBadgeClass(status) {
           <div class="card">
             <div class="list-item-head">
               <span class="node-key">topik/{{ selectedNode.key }}</span>
-              <span class="badge badge-meta">Topik</span>
+              <span class="badge badge-edge-topik">Topik</span>
             </div>
             <div class="node-judul">{{ selectedNode.label }}</div>
             <div class="muted">Total {{ topikPeraturan.length }} peraturan membahas topik ini.</div>
@@ -261,11 +450,30 @@ function statusBadgeClass(status) {
           <div class="card">
             <div class="list-item-head">
               <span class="node-key">instansi/{{ selectedNode.key }}</span>
-              <span class="badge badge-meta">Instansi</span>
+              <span class="badge badge-edge-instansi">Instansi</span>
             </div>
             <div class="node-judul">{{ selectedNode.label }}</div>
             <div class="muted">
               Instansi penerbit peraturan pada knowledge graph ketenagakerjaan.
+            </div>
+          </div>
+
+          <div v-if="incomingEdges.length" class="card">
+            <div class="card-title">
+              <span>Peraturan yang Diterbitkan</span>
+              <span>{{ incomingEdges.length }}</span>
+            </div>
+            <div
+              v-for="edge in incomingEdges"
+              :key="edge.id"
+              class="list-item clickable"
+              @click="emit('focus-node', edge.from)"
+            >
+              <div class="list-item-head">
+                <span class="node-key">{{ nodeDisplayName(edge.from) }}</span>
+                <span class="badge badge-edge-instansi">diterbitkan_oleh</span>
+              </div>
+              <div class="muted">{{ nodeMap.get(edge.from)?.judul }}</div>
             </div>
           </div>
         </template>

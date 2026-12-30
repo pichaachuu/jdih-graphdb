@@ -73,6 +73,10 @@ def main():
             db.create_collection(col, edge=False)
             print(f"[+] Vertex collection '{col}' dibuat.")
 
+    if not db.has_collection("ingestion_drafts"):
+        db.create_collection("ingestion_drafts", edge=False)
+        print("[+] Collection staging 'ingestion_drafts' dibuat.")
+
     for col in EDGE_COLLECTIONS:
         if not db.has_collection(col):
             db.create_collection(col, edge=True)

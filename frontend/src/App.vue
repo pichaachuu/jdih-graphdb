@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import GraphCanvas from './components/GraphCanvas.vue'
 import InspectorPanel from './components/InspectorPanel.vue'
 import BorderlessSelect from './components/BorderlessSelect.vue'
+import UploadVerifyModal from './components/UploadVerifyModal.vue'
 import { fetchGraph, fetchKejanggalan, fetchBerpengaruh } from './api/jdihApi'
 
 const loading = ref(true)
@@ -21,8 +22,10 @@ const includeMeta = ref(true)
 const hierarchical = ref(false)
 
 const selectedNode = ref(null)
+const selectedEdge = ref(null)
 const focusedNodeId = ref('')
 const graphRef = ref(null)
+const showUploadModal = ref(false)
 
 const JENIS_OPTIONS = [
   { value: '', label: 'Semua Jenis' },
@@ -100,30 +103,53 @@ const filteredEdges = computed(() => {
 })
 
 function handleSelectNode(node) {
+  selectedEdge.value = null
   selectedNode.value = node
 }
 
-function handleFocusPeraturan(key) {
-  const targetId = `peraturan/${key}`
-  const found = rawNodes.value.find((n) => n.id === targetId)
-  if (found) {
-    if (!filteredNodes.value.some((n) => n.id === targetId)) {
-      searchQuery.value = ''
-      selectedJenis.value = ''
-      selectedStatus.value = ''
-    }
-    selectedNode.value = found
-    focusedNodeId.value = ''
-    setTimeout(() => {
-      focusedNodeId.value = targetId
-    }, 30)
+function handleSelectEdge(edge) {
+  selectedNode.value = null
+  selectedEdge.value = edge
+}
+
+function handleClearSelection() {
+  selectedNode.value = null
+  selectedEdge.value = null
+}
+
+function handleFocusNode(nodeId) {
+  const found = rawNodes.value.find((n) => n.id === nodeId)
+  if (!found) return
+  if (!filteredNodes.value.some((n) => n.id === nodeId)) {
+    searchQuery.value = ''
+    selectedJenis.value = ''
+    selectedStatus.value = ''
   }
+  selectedEdge.value = null
+  selectedNode.value = found
+  focusedNodeId.value = ''
+  setTimeout(() => {
+    focusedNodeId.value = nodeId
+  }, 30)
+}
+
+function handleFocusPeraturan(key) {
+  handleFocusNode(`peraturan/${key}`)
+}
+
+function handleFocusEdge(edge) {
+  if (!edge) return
+  selectedNode.value = null
+  selectedEdge.value = edge
+  graphRef.value?.focusEdge(edge.id)
 }
 
 function resetView() {
   searchQuery.value = ''
   selectedJenis.value = ''
   selectedStatus.value = ''
+  selectedNode.value = null
+  selectedEdge.value = null
   graphRef.value?.fitView()
 }
 
@@ -137,10 +163,7 @@ onMounted(() => {
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark"></span>
-        <div>
-          <h1 class="brand-title">JDIH Knowledge Graph</h1>
-          <div class="brand-sub">Ketenagakerjaan • ArangoDB + FastAPI + Vue</div>
-        </div>
+        <h1 class="brand-title">JDIH Knowledge Graph</h1>
       </div>
 
       <div class="controls">
@@ -177,6 +200,10 @@ onMounted(() => {
         </button>
 
         <button class="btn" @click="resetView">Reset View</button>
+
+        <button class="btn active" @click="showUploadModal = true">
+          Upload &amp; Verifikasi
+        </button>
       </div>
     </header>
 
@@ -200,6 +227,8 @@ onMounted(() => {
           :hierarchical="hierarchical"
           :focused-node-id="focusedNodeId"
           @select-node="handleSelectNode"
+          @select-edge="handleSelectEdge"
+          @clear-selection="handleClearSelection"
         />
 
         <div class="legend-box">
@@ -239,10 +268,21 @@ onMounted(() => {
 
       <InspectorPanel
         :selected-node="selectedNode"
+        :selected-edge="selectedEdge"
+        :all-nodes="rawNodes"
+        :all-edges="rawEdges"
         :kejanggalan="kejanggalan"
         :berpengaruh="berpengaruh"
         @focus-peraturan="handleFocusPeraturan"
+        @focus-node="handleFocusNode"
+        @focus-edge="handleFocusEdge"
       />
     </main>
+
+    <UploadVerifyModal
+      v-if="showUploadModal"
+      @close="showUploadModal = false"
+      @committed="loadInitialData"
+    />
   </div>
 </template>
