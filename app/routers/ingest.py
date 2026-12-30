@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
+import hashlib
 import uuid
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from app.db import get_db
-from app.queries import QUERY_STATUS_PERATURAN
+from app.queries import QUERY_CHUNKS_BY_PERATURAN, QUERY_STATUS_PERATURAN
 from app.services.chunker import extract_text_from_pdf, hybrid_pasal_semantic_chunk
 from app.services.embedder import embed_texts, is_openai_configured
 from app.services.extractor import (
@@ -45,6 +46,14 @@ def _ensure_drafts_collection(db):
     if not db.has_collection("ingestion_drafts"):
         db.create_collection("ingestion_drafts", edge=False)
     return db.collection("ingestion_drafts")
+
+
+def _ensure_chunk_collections(db):
+    if not db.has_collection("chunk"):
+        db.create_collection("chunk", edge=False)
+    if not db.has_collection("memiliki_chunk"):
+        db.create_collection("memiliki_chunk", edge=True)
+    return db.collection("chunk"), db.collection("memiliki_chunk")
 
 
 def _get_existing_keys(db) -> dict[str, list[str]]:
@@ -159,6 +168,17 @@ async def upload_and_extract_pdf(
             detail=f"Gagal menyimpan chunk ke Qdrant ({exc}). Pastikan 'docker compose up -d' sudah dijalankan.",
         )
 
+    draft_chunks = [
+        {
+            "chunk_index": c["chunk_index"],
+            "pasal": c["pasal"],
+            "text": c["text"],
+            "content_hash": hashlib.sha256(c["text"].encode("utf-8")).hexdigest()[:16],
+            "qdrant_point_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{draft_id}:{c['chunk_index']}")),
+        }
+        for c in chunks
+    ]
+
     draft_doc = {
         "_key": draft_id,
         "draft_id": draft_id,
@@ -169,6 +189,7 @@ async def upload_and_extract_pdf(
         "total_chunks": stored_count,
         "embed_mode": embed_mode,
         "extract_mode": extraction.mode,
+        "chunks": draft_chunks,
         "chunks_preview": [
             {
                 "chunk_index": c["chunk_index"],
@@ -255,6 +276,7 @@ def commit_draft_to_graph(draft_id: str, payload: CommitDraftPayload):
             "_key": f"{from_key}__{to_key}",
             "_from": rel.from_id,
             "_to": rel.to_id,
+            "verification_status": "verified",
         }
         if rel.edge_type == "mengubah":
             edge_doc["pasal"] = rel.detail or "Ketentuan diubah"
@@ -270,12 +292,40 @@ def commit_draft_to_graph(draft_id: str, payload: CommitDraftPayload):
         db.collection(rel.edge_type).insert(edge_doc, overwrite_mode="replace")
         committed_edges += 1
 
+    # Simpan node chunk & edge struktural memiliki_chunk secara otomatis (fakta sistem)
+    draft = drafts_col.get(draft_id)
+    chunk_col, memiliki_chunk_col = _ensure_chunk_collections(db)
+    committed_chunks = 0
+    for c in draft.get("chunks", []):
+        chunk_key = f"{p.key}__chunk-{c['chunk_index']}"
+        chunk_col.insert(
+            {
+                "_key": chunk_key,
+                "peraturan_key": p.key,
+                "chunk_index": c["chunk_index"],
+                "pasal": c["pasal"],
+                "text": c["text"],
+                "content_hash": c.get("content_hash", ""),
+                "qdrant_point_id": c.get("qdrant_point_id", ""),
+                "source_filename": draft.get("source_filename", ""),
+            },
+            overwrite_mode="replace",
+        )
+        memiliki_chunk_col.insert(
+            {
+                "_key": chunk_key,
+                "_from": f"peraturan/{p.key}",
+                "_to": f"chunk/{chunk_key}",
+            },
+            overwrite_mode="replace",
+        )
+        committed_chunks += 1
+
     try:
         mark_verified(draft_id=draft_id, doc_key=p.key)
     except Exception:
         pass
 
-    draft = drafts_col.get(draft_id)
     draft["status"] = "approved"
     draft["committed_at"] = datetime.now(timezone.utc).isoformat()
     draft["extraction"] = payload.model_dump()
@@ -286,6 +336,7 @@ def commit_draft_to_graph(draft_id: str, payload: CommitDraftPayload):
         "draft_id": draft_id,
         "committed_peraturan": p.key,
         "committed_edges": committed_edges,
+        "committed_chunks": committed_chunks,
     }
 
 
@@ -303,6 +354,24 @@ def delete_draft(draft_id: str):
 
     drafts_col.delete(draft_id)
     return {"deleted": True, "draft_id": draft_id}
+
+
+@router.get("/peraturan/{key}/chunks", tags=["GraphRAG"])
+def get_peraturan_chunks(
+    key: str,
+    pasal: str = Query(default="", description="Filter nomor pasal atau kata kunci teks, misal 'Pasal 26'"),
+):
+    db = get_db()
+    if not db.collection("peraturan").has(key):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Peraturan dengan _key '{key}' tidak ditemukan.",
+        )
+    _ensure_chunk_collections(db)
+    results = list(
+        db.aql.execute(QUERY_CHUNKS_BY_PERATURAN, bind_vars={"key": key, "pasal": pasal})
+    )
+    return {"peraturan": key, "total": len(results), "chunks": results}
 
 
 @router.get("/chunks/search", tags=["GraphRAG"])

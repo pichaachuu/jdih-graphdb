@@ -141,11 +141,22 @@ def get_graph_data(
     include_meta: bool = Query(
         default=True,
         description="False jika hanya ingin menampilkan node peraturan dan relasi antar-peraturan",
-    )
+    ),
+    include_chunks: bool = Query(
+        default=False,
+        description="True untuk ikut menampilkan node chunk (pasal) dan edge struktural memiliki_chunk",
+    ),
 ):
     db = get_db()
+    if not db.has_collection("chunk"):
+        db.create_collection("chunk", edge=False)
+    if not db.has_collection("memiliki_chunk"):
+        db.create_collection("memiliki_chunk", edge=True)
     result = list(
-        db.aql.execute(QUERY_GRAPH_DATA, bind_vars={"include_meta": include_meta})
+        db.aql.execute(
+            QUERY_GRAPH_DATA,
+            bind_vars={"include_meta": include_meta, "include_chunks": include_chunks},
+        )
     )[0]
     return {
         "total_nodes": len(result["nodes"]),

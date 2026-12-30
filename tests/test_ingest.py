@@ -85,3 +85,16 @@ def test_filename_key_normalization(monkeypatch):
         )
         assert res.peraturan.key == expected
 
+
+def test_peraturan_chunks_and_graph_include_chunks():
+    res = client.get("/peraturan/uu-13-2003/chunks")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["peraturan"] == "uu-13-2003"
+    assert isinstance(body["chunks"], list)
+
+    res_graph = client.get("/graph?include_meta=true&include_chunks=true")
+    assert res_graph.status_code == 200
+    assert "nodes" in res_graph.json()
+
+

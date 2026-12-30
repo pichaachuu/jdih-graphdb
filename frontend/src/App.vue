@@ -19,6 +19,7 @@ const searchQuery = ref('')
 const selectedJenis = ref('')
 const selectedStatus = ref('')
 const includeMeta = ref(true)
+const includeChunks = ref(false)
 const hierarchical = ref(false)
 
 const selectedNode = ref(null)
@@ -49,7 +50,7 @@ async function loadInitialData() {
   errorMsg.value = ''
   try {
     const [graphRes, kejRes, berpRes] = await Promise.all([
-      fetchGraph(includeMeta.value),
+      fetchGraph(includeMeta.value, includeChunks.value),
       fetchKejanggalan(),
       fetchBerpengaruh(5),
     ])
@@ -67,7 +68,7 @@ async function loadInitialData() {
 async function reloadGraphOnly() {
   loading.value = true
   try {
-    const graphRes = await fetchGraph(includeMeta.value)
+    const graphRes = await fetchGraph(includeMeta.value, includeChunks.value)
     rawNodes.value = graphRes.nodes || []
     rawEdges.value = graphRes.edges || []
   } catch (err) {
@@ -77,7 +78,7 @@ async function reloadGraphOnly() {
   }
 }
 
-watch(includeMeta, () => {
+watch([includeMeta, includeChunks], () => {
   reloadGraphOnly()
 })
 
@@ -191,6 +192,11 @@ onMounted(() => {
           Instansi & Topik
         </label>
 
+        <label class="toggle-chip">
+          <input v-model="includeChunks" type="checkbox" />
+          Chunk
+        </label>
+
         <button
           class="btn"
           :class="{ active: hierarchical }"
@@ -247,6 +253,9 @@ onMounted(() => {
             </span>
             <span class="legend-item">
               <span class="swatch" style="background: #7c3aed"></span> Topik
+            </span>
+            <span class="legend-item">
+              <span class="swatch square" style="background: #0d9488"></span> Chunk
             </span>
           </div>
           <div class="legend-row">

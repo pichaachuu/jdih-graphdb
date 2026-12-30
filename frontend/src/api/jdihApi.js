@@ -15,8 +15,8 @@ export function fetchHealth() {
   return getJson('/health')
 }
 
-export function fetchGraph(includeMeta = true) {
-  return getJson(`/graph?include_meta=${includeMeta}`)
+export function fetchGraph(includeMeta = true, includeChunks = false) {
+  return getJson(`/graph?include_meta=${includeMeta}&include_chunks=${includeChunks}`)
 }
 
 export function fetchStatus(key) {
@@ -49,6 +49,11 @@ export function fetchTopik() {
 
 export function fetchPeraturanByTopik(topikKey) {
   return getJson(`/topik/${encodeURIComponent(topikKey)}/peraturan`)
+}
+
+export function fetchPeraturanChunks(key, pasal = '') {
+  const qs = pasal ? `?pasal=${encodeURIComponent(pasal)}` : ''
+  return getJson(`/peraturan/${encodeURIComponent(key)}/chunks${qs}`)
 }
 
 export function fetchIngestStatus() {

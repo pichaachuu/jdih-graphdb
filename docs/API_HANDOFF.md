@@ -50,6 +50,7 @@ New-NetFirewallRule -DisplayName "JDIH FastAPI 8000" -Direction Inbound -Protoco
 | `GET` | `/analisis/berpengaruh?limit=5` | Cari peraturan yang paling banyak dirujuk sebagai dasar hukum. |
 | `GET` | `/graph?include_meta=true` | Ambil seluruh `{nodes, edges}` untuk visualisasi web. |
 | `GET` | `/chunks/search?q={pertanyaan}&limit=5` | **GraphRAG Search**: Cari isi pasal paling relevan di **Qdrant** + otomatis dilengkapi status hukum dinamis (`berlaku`/`diubah`/`dicabut`) dari ArangoDB. |
+| `GET` | `/peraturan/{key}/chunks?pasal={pasal}` | Ambil node **chunk (isi pasal)** milik peraturan tertentu langsung dari ArangoDB (misal `?pasal=Pasal 26`). |
 | `POST` | `/ingest/upload` | Upload PDF peraturan → Hybrid Pasal + Semantic Chunking → Qdrant → LLM Extraction (staging verifikasi manusia). |
 
 > **Tips untuk AI Agent:** Selalu panggil `GET /peraturan?q=...` terlebih dahulu jika user bertanya dengan judul bebas (misal *"UU Ketenagakerjaan"*), agar AI mendapatkan `_key` resmi seperti `uu-13-2003` sebelum memanggil endpoint `/status`, `/riwayat`, `/dasar-hukum`, atau `/dampak`.
@@ -138,6 +139,13 @@ def cari_isi_pasal(q: str, limit: int = 5, doc_key: str = "") -> dict:
     return _get("/chunks/search", params=params)
 
 
+@tool
+def ambil_pasal_peraturan(key: str, pasal: str = "") -> dict:
+    """Ambil teks pasal (node chunk) milik peraturan tertentu langsung dari ArangoDB berdasarkan _key peraturan dan opsional nomor pasal (misal 'Pasal 26')."""
+    params = {"pasal": pasal} if pasal else None
+    return _get(f"/peraturan/{key}/chunks", params=params)
+
+
 JDIH_TOOLS = [
     cari_peraturan,
     cek_status_peraturan,
@@ -149,5 +157,6 @@ JDIH_TOOLS = [
     deteksi_kejanggalan_hukum,
     peraturan_paling_berpengaruh,
     cari_isi_pasal,
+    ambil_pasal_peraturan,
 ]
 ```

@@ -223,6 +223,21 @@ LET topik_nodes = @include_meta ? (
   FOR t IN topik
     RETURN { id: t._id, key: t._key, label: t.nama, group: "topik" }
 ) : []
+LET chunk_nodes = @include_chunks ? (
+  FOR c IN chunk
+    RETURN {
+      id: c._id,
+      key: c._key,
+      label: c.pasal,
+      group: "chunk",
+      pasal: c.pasal,
+      text: c.text,
+      chunk_index: c.chunk_index,
+      peraturan_key: c.peraturan_key,
+      source_filename: c.source_filename,
+      content_hash: c.content_hash
+    }
+) : []
 
 LET e_mengubah = (FOR e IN mengubah RETURN { id: e._id, from: e._from, to: e._to, label: "mengubah", detail: e.pasal, tanggal_berlaku: e.tanggal_berlaku })
 LET e_mencabut = (FOR e IN mencabut RETURN { id: e._id, from: e._from, to: e._to, label: "mencabut", detail: e.cakupan, tanggal_berlaku: e.tanggal_berlaku })
@@ -230,11 +245,30 @@ LET e_menetapkan = (FOR e IN menetapkan RETURN { id: e._id, from: e._from, to: e
 LET e_dasar = (FOR e IN dasar_hukum RETURN { id: e._id, from: e._from, to: e._to, label: "dasar_hukum", detail: e.pasal_dirujuk })
 LET e_instansi = @include_meta ? (FOR e IN diterbitkan_oleh RETURN { id: e._id, from: e._from, to: e._to, label: "diterbitkan_oleh" }) : []
 LET e_topik = @include_meta ? (FOR e IN membahas RETURN { id: e._id, from: e._from, to: e._to, label: "membahas" }) : []
+LET e_chunks = @include_chunks ? (FOR e IN memiliki_chunk RETURN { id: e._id, from: e._from, to: e._to, label: "memiliki_chunk" }) : []
 
 RETURN {
-  nodes: UNION(peraturan_nodes, instansi_nodes, topik_nodes),
-  edges: UNION(e_mengubah, e_mencabut, e_menetapkan, e_dasar, e_instansi, e_topik)
+  nodes: UNION(peraturan_nodes, instansi_nodes, topik_nodes, chunk_nodes),
+  edges: UNION(e_mengubah, e_mencabut, e_menetapkan, e_dasar, e_instansi, e_topik, e_chunks)
 }
+"""
+
+# 11. Daftar chunk (pasal) milik satu peraturan di ArangoDB
+QUERY_CHUNKS_BY_PERATURAN = """
+LET doc = DOCUMENT(CONCAT("peraturan/", @key))
+FILTER doc != null
+FOR c IN 1..1 OUTBOUND doc memiliki_chunk
+  FILTER @pasal == "" OR CONTAINS(LOWER(c.pasal), LOWER(@pasal)) OR CONTAINS(LOWER(c.text), LOWER(@pasal))
+  SORT c.chunk_index ASC
+  RETURN {
+    _key: c._key,
+    chunk_index: c.chunk_index,
+    pasal: c.pasal,
+    text: c.text,
+    source_filename: c.source_filename,
+    content_hash: c.content_hash,
+    qdrant_point_id: c.qdrant_point_id
+  }
 """
 
 # 10. Daftar semua topik beserta jumlah peraturannya

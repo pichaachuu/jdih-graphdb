@@ -6,6 +6,7 @@ import {
   fetchDasarHukum,
   fetchDampak,
   fetchPeraturanByTopik,
+  fetchPeraturanChunks,
 } from '../api/jdihApi'
 
 const props = defineProps({
@@ -28,6 +29,8 @@ const riwayatData = ref(null)
 const dasarHukumData = ref([])
 const dampakData = ref([])
 const topikPeraturan = ref([])
+const peraturanChunks = ref([])
+const expandedChunkKey = ref('')
 
 const nodeMap = computed(() => {
   const map = new Map()
@@ -68,6 +71,7 @@ function edgeBadgeClass(label) {
     dasar_hukum: 'badge-edge-dasar',
     diterbitkan_oleh: 'badge-edge-instansi',
     membahas: 'badge-edge-topik',
+    memiliki_chunk: 'badge-berlaku',
   }
   return map[label] || 'badge-meta'
 }
@@ -99,6 +103,8 @@ function describeEdge(edge) {
       return `${fromName} diterbitkan oleh instansi ${toName}.`
     case 'membahas':
       return `${fromName} membahas topik ${toName}.`
+    case 'memiliki_chunk':
+      return `${fromName} memiliki potongan isi pasal ${toName} (edge struktural).`
     default:
       return `${fromName} terhubung (${edge.label}) ke ${toName}.`
   }
@@ -113,20 +119,24 @@ async function loadNodeDetail(node) {
   dasarHukumData.value = []
   dampakData.value = []
   topikPeraturan.value = []
+  peraturanChunks.value = []
+  expandedChunkKey.value = ''
 
   if (node.group === 'peraturan') {
     loadingDetail.value = true
     try {
-      const [status, riwayat, dasar, dampak] = await Promise.all([
+      const [status, riwayat, dasar, dampak, chunksRes] = await Promise.all([
         fetchStatus(node.key),
         fetchRiwayat(node.key),
         fetchDasarHukum(node.key),
         fetchDampak(node.key),
+        fetchPeraturanChunks(node.key).catch(() => ({ chunks: [] })),
       ])
       statusData.value = status
       riwayatData.value = riwayat
       dasarHukumData.value = dasar.dasar_hukum || []
       dampakData.value = dampak.terdampak || []
+      peraturanChunks.value = chunksRes.chunks || []
     } catch (err) {
       detailError.value = `Gagal memuat detail peraturan: ${err.message}`
     } finally {
@@ -412,6 +422,59 @@ function statusBadgeClass(status) {
               </div>
               <div>{{ item.judul }}</div>
               <div class="muted">Jarak dampak: {{ item.jarak_dampak }} tingkat</div>
+            </div>
+          </div>
+
+          <div v-if="peraturanChunks.length" class="card">
+            <div class="card-title">
+              <span>Isi Pasal / Chunks (ArangoDB)</span>
+              <span>{{ peraturanChunks.length }}</span>
+            </div>
+            <div
+              v-for="ch in peraturanChunks"
+              :key="ch._key"
+              class="list-item clickable"
+              @click="expandedChunkKey = expandedChunkKey === ch._key ? '' : ch._key"
+            >
+              <div class="list-item-head">
+                <strong class="node-key">{{ ch.pasal }}</strong>
+                <span class="muted">{{ expandedChunkKey === ch._key ? 'Tutup' : 'Baca' }}</span>
+              </div>
+              <div class="muted" style="white-space: pre-wrap">
+                {{ expandedChunkKey === ch._key ? ch.text : `${ch.text.slice(0, 140)}...` }}
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- DETAIL CHUNK -->
+        <template v-else-if="selectedNode.group === 'chunk'">
+          <div class="card">
+            <div class="list-item-head">
+              <span class="node-key">{{ selectedNode.key }}</span>
+              <span class="badge badge-berlaku">Chunk / Pasal</span>
+            </div>
+            <div class="node-judul">{{ selectedNode.pasal || selectedNode.label }}</div>
+            <div class="muted" style="margin-bottom: 12px">
+              Sumber: {{ selectedNode.source_filename || '-' }}
+              <span v-if="selectedNode.content_hash"> • hash {{ selectedNode.content_hash }}</span>
+            </div>
+            <div
+              v-if="selectedNode.peraturan_key"
+              class="list-item clickable"
+              @click="emit('focus-peraturan', selectedNode.peraturan_key)"
+            >
+              <div class="list-item-head">
+                <span class="muted">Peraturan Induk</span>
+                <strong class="node-key">{{ selectedNode.peraturan_key }} →</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>Teks Lengkap Pasal</span></div>
+            <div style="white-space: pre-wrap; font-size: 14px; line-height: 1.6">
+              {{ selectedNode.text }}
             </div>
           </div>
         </template>

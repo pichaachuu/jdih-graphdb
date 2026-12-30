@@ -32,6 +32,7 @@ const EDGE_STYLES = {
   dasar_hukum: { color: '#94a3b8', dashes: false, width: 1.3, smooth: { type: 'curvedCCW', roundness: 0.1 } },
   diterbitkan_oleh: { color: 'rgba(148, 163, 184, 0.45)', dashes: [2, 4], width: 1.0, smooth: { type: 'curvedCW', roundness: 0.08 } },
   membahas: { color: 'rgba(139, 92, 246, 0.35)', dashes: [2, 4], width: 1.0, smooth: { type: 'curvedCCW', roundness: 0.08 } },
+  memiliki_chunk: { color: 'rgba(13, 148, 136, 0.45)', dashes: [2, 4], width: 1.1, smooth: { type: 'curvedCW', roundness: 0.06 } },
 }
 
 function mapNode(n) {
@@ -66,6 +67,30 @@ function mapNode(n) {
       },
       font: { color: '#ffffff', size: 11, face: FONT_FAMILY },
       title: `Topik: ${n.label}`,
+      raw: n,
+    }
+  }
+
+  if (n.group === 'chunk') {
+    return {
+      id: n.id,
+      label: n.pasal || n.label,
+      shape: 'diamond',
+      size: 11,
+      level: 7,
+      color: {
+        background: '#0d9488',
+        border: '#0f766e',
+        highlight: { background: '#14b8a6', border: '#050b10' },
+      },
+      font: {
+        color: '#050b10',
+        size: 10,
+        face: FONT_FAMILY,
+        strokeWidth: 2,
+        strokeColor: '#f9f9f9',
+      },
+      title: `${n.pasal || 'Chunk'} (${n.peraturan_key})\n${(n.text || '').slice(0, 140)}...`,
       raw: n,
     }
   }

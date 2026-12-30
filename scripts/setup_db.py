@@ -8,7 +8,7 @@ ARANGO_URL = os.getenv("ARANGO_URL", "http://localhost:8529")
 ARANGO_DB = os.getenv("ARANGO_DB", "jdih_ketenagakerjaan")
 ARANGO_ROOT_PASSWORD = os.getenv("ARANGO_ROOT_PASSWORD")
 
-VERTEX_COLLECTIONS = ["peraturan", "instansi", "topik"]
+VERTEX_COLLECTIONS = ["peraturan", "instansi", "topik", "chunk"]
 EDGE_COLLECTIONS = [
     "mengubah",
     "mencabut",
@@ -16,6 +16,7 @@ EDGE_COLLECTIONS = [
     "dasar_hukum",
     "diterbitkan_oleh",
     "membahas",
+    "memiliki_chunk",
 ]
 
 GRAPH_NAME = "jdih_graph"
@@ -49,6 +50,11 @@ EDGE_DEFINITIONS = [
         "edge_collection": "membahas",
         "from_vertex_collections": ["peraturan"],
         "to_vertex_collections": ["topik"],
+    },
+    {
+        "edge_collection": "memiliki_chunk",
+        "from_vertex_collections": ["peraturan"],
+        "to_vertex_collections": ["chunk"],
     },
 ]
 
@@ -86,7 +92,13 @@ def main():
         db.create_graph(GRAPH_NAME, edge_definitions=EDGE_DEFINITIONS)
         print(f"[+] Named graph '{GRAPH_NAME}' dibuat.")
     else:
-        print(f"[=] Named graph '{GRAPH_NAME}' sudah ada.")
+        g = db.graph(GRAPH_NAME)
+        existing_ed = {ed["edge_collection"] for ed in g.edge_definitions()}
+        for ed in EDGE_DEFINITIONS:
+            if ed["edge_collection"] not in existing_ed:
+                g.create_edge_definition(**ed)
+                print(f"[+] Edge definition '{ed['edge_collection']}' ditambahkan ke '{GRAPH_NAME}'.")
+        print(f"[=] Named graph '{GRAPH_NAME}' siap.")
 
     peraturan_col = db.collection("peraturan")
     peraturan_col.add_index({"type": "persistent", "fields": ["jenis", "tahun"]})
